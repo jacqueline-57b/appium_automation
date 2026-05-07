@@ -1,0 +1,6 @@
+Appium-Python-Client>=3.1.0
+pytest>=7.4.0
+pytest-html>=4.1.1
+allure-pytest>=2.13.0
+icrawler>=0.6.6
+
