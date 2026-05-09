@@ -96,7 +96,7 @@ echo ""
 START_TIME=$(date +%s)
 
 set +e
-python3 -m pytest "${PYTEST_ARGS[@]}"
+${PYTHON:-python3} -m pytest "${PYTEST_ARGS[@]}"
 EXIT_CODE=$?
 set -e
 

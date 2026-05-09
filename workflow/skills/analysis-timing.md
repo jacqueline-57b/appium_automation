@@ -10,6 +10,35 @@ Keywords: `analysis time`, `benchmark`, `timing`, `Analyzing`, `分析耗时`,
 
 ---
 
+## Quick Use (pipeline-agent fast-path)
+
+If this skill is ACTIVE, choose your scenario and use the snippet directly:
+
+**Scenario A — TC-TIMING-001 (permission granted at onboarding "Get Started")**:
+
+```python
+# t=0 is recorded inside PaywallPage._drain_native_alerts() during advance_to_home()
+from pages.ios.onboarding_page import OnboardingPage
+
+page = OnboardingPage(driver_clean)
+page.advance_to_home()
+t_zero = page.last_permission_grant_time   # set by PaywallPage — do NOT overwrite
+assert t_zero is not None, "t=0 not captured — permission dialog may not have appeared"
+```
+
+**Scenario B — TC-TIMING-002 (Manage Access tap after denied permission)**:
+
+```python
+# t=0 comes from _grant_full_photo_access_via_settings return value
+from utils.ios_permissions import _grant_full_photo_access_via_settings
+from ios_config import BUNDLE_ID
+
+tapped, t_zero = _grant_full_photo_access_via_settings(driver_clean, bundle_id=BUNDLE_ID)
+assert tapped and t_zero is not None, "Manage Access not tapped or t=0 not captured"
+```
+
+---
+
 ## What We're Measuring
 
 There are **two distinct timing scenarios**. Never mix their t=0 definitions.
@@ -39,7 +68,7 @@ we detect the banner. In that case, we fall back to `t=B − t=0` which is still
 ### Requirements for Accurate Measurement
 
 1. **Fresh install required**: The app must have never analyzed the library before.
-   Use the `driver_analysis` fixture (not `driver`) — it does a full TestFlight reinstall
+   Use the **`driver_clean`** fixture (not `driver`) — it does a full IPA/TestFlight reinstall
    OR resets onboarding + revokes photo permission.
 2. **Media seeded before session**: Photos/videos must be on device BEFORE the test runs.
    The fixture handles this.
@@ -48,25 +77,19 @@ we detect the banner. In that case, we fall back to `t=B − t=0` which is still
 
 ### t=0 Capture Strategies (in priority order)
 
-The `conftest.py` `driver_analysis` fixture stores `t=0` in
-`onboarding_page.last_permission_grant_time`. The test reads this value.
+`last_permission_grant_time` is a driver-instance attribute set inside
+**`PaywallPage._drain_native_alerts()`** (not in conftest). The test reads it from
+the `OnboardingPage` instance (which inherits it from BasePage). 
 
 ```python
-# In conftest.py (existing) — DO NOT REWRITE
-# last_permission_grant_time is set inside:
-# - _dismiss_apple_id_popup_if_present() when it finds a permission alert
-# - advance_through_onboarding() → handle_get_started_if_present() when alert appears
-# - close_paywall() when a permission alert appears during paywall
+# In your test — DO NOT REWRITE _drain_native_alerts
+def test_photo_analysis_time(driver_clean):        # ← use driver_clean, not driver_analysis
+    page = OnboardingPage(driver_clean)
 
-# In your test:
-def test_photo_analysis_time(driver_analysis):
-    page = OnboardingPage(driver_analysis)
+    # Complete onboarding flow (t=0 is recorded inside PaywallPage._drain_native_alerts)
+    page.advance_to_home()
 
-    # Complete onboarding flow (t=0 is recorded inside)
-    page.advance_through_onboarding()
-    page.close_paywall()
-
-    # Read t=0
+    # Read t=0 (set by PaywallPage when it accepted the photo permission alert)
     t_zero = page.last_permission_grant_time
     assert t_zero is not None, "t=0 was never set — permission was not granted during test"
 ```
@@ -133,16 +156,15 @@ _RESULTS_FILE = "results/analysis_benchmark.json"
 
 @pytest.mark.benchmark
 @pytest.mark.ios
-def test_photo_analysis_time(driver_analysis):
+def test_photo_analysis_time(driver_clean):     # ← driver_clean, NOT driver_analysis
     """
     Benchmark: measure AI photo analysis duration from permission grant to completion.
-    Uses driver_analysis fixture (fresh install via TestFlight or onboarding reset).
+    Uses driver_clean fixture (fresh install clears all permissions).
     """
-    page = OnboardingPage(driver_analysis)
+    page = OnboardingPage(driver_clean)
 
-    # ── Phase 1: Complete onboarding (t=0 recorded internally) ──────────
-    page.advance_through_onboarding()
-    page.close_paywall()
+    # ── Phase 1: Complete onboarding (t=0 recorded inside PaywallPage._drain_native_alerts) ──
+    page.advance_to_home()
 
     t_zero = page.last_permission_grant_time
     assert t_zero is not None, (
@@ -190,22 +212,39 @@ Requires `OnboardingPage.tap_get_started_skip_photo_permission()` to deny permis
 **Key difference from TC-TIMING-001**: t=0 comes from the return value of
 `_grant_full_photo_access_via_settings()` — NOT from an alert accept during onboarding.
 
+**Fixture**: Use `driver_clean` (fresh install, clears all permissions).
+
+**Shared helpers**: `_find_analysis_banner()` and `_report_result()` / `_save_benchmark_result()`
+live in `tests/ios/test_analysis_timing.py`. Check the actual signatures before calling:
+```python
+# Actual signatures (as of 2026-05-07) — verify in test_analysis_timing.py before use
+def _report_result(elapsed: float, meta: dict, banner_detected: bool,
+                   banner_label: str = "", note: str = "") -> None: ...
+def _save_benchmark_result(elapsed: float, meta: dict) -> None: ...
+def _find_analysis_banner(driver) -> Optional[WebElement]: ...
+# _collect_run_metadata(driver) → dict  (call this to build the 'meta' arg)
+```
+
+For `_dismiss_from_developer_if_present`, import from `utils.testflight`:
+```python
+from utils.testflight import _dismiss_system_alerts_and_wait as _dismiss_from_developer_if_present
+```
+
 ```python
 from utils.ios_permissions import _grant_full_photo_access_via_settings
 from pages.ios.home_page import LOCATORS as HOME_LOCATORS
 
 @pytest.mark.benchmark
 @pytest.mark.ios
-def test_manage_access_analysis_timing(driver_analysis):
+def test_manage_access_analysis_timing(driver_clean):   # ← driver_clean, NOT driver_analysis
     """TC-TIMING-002: Manage Access tap → analysis banner disappear."""
-    driver     = driver_analysis
+    driver     = driver_clean
     onboarding = OnboardingPage(driver)
     paywall    = PaywallPage(driver)
     home       = HomePage(driver)
 
     # ── Phase 1: Onboarding — DENY photo permission ───────────────────
-    _dismiss_from_developer_if_present(driver, timeout=15)
-    # Drain initial alerts (dismiss all to keep photo permission denied)
+    # (drain any Apple ID / "From the developer" popups first)
     for _ in range(6):
         try:
             driver.switch_to.alert.dismiss()
@@ -216,9 +255,6 @@ def test_manage_access_analysis_timing(driver_analysis):
     if onboarding.is_onboarding_visible(timeout=5):
         onboarding.tap_get_started_skip_photo_permission()  # denies photo access
         onboarding.advance_through_onboarding()
-
-    # Drain post-onboarding/post-paywall alerts (dismiss photo; accept ATT)
-    ...  # see test_analysis_timing.py for full drain loops
 
     paywall.close_paywall()  # (if present)
 
@@ -233,7 +269,7 @@ def test_manage_access_analysis_timing(driver_analysis):
     tapped, t_zero = _grant_full_photo_access_via_settings(driver, bundle_id=BUNDLE_ID)
     assert tapped and t_zero is not None
 
-    # ── Phase 4–5: Banner appear + disappear (same as TC-TIMING-001) ──
+    # ── Phase 4–5: Banner appear + disappear ──────────────────────────
     banner_appeared, banner_label = False, ""
     deadline = time.monotonic() + BANNER_APPEAR_TIMEOUT
     while time.monotonic() < deadline:
@@ -244,19 +280,21 @@ def test_manage_access_analysis_timing(driver_analysis):
             break
         time.sleep(0.15)
 
-    deadline2 = time.monotonic() + ANALYSIS_COMPLETE_TIMEOUT
     analysis_end_time = None
+    deadline2 = time.monotonic() + ANALYSIS_COMPLETE_TIMEOUT
     while time.monotonic() < deadline2:
-        if not _banner_present(driver):
+        if not _find_analysis_banner(driver):
             analysis_end_time = time.monotonic()
             break
         time.sleep(0.2)
 
     elapsed = (analysis_end_time or time.monotonic()) - t_zero
-    _report_result(elapsed, banner_detected=banner_appeared,
-                   banner_label=banner_label, timing_mode="manage_access")
-    _save_benchmark_result(elapsed, banner_detected=banner_appeared,
-                           timing_mode="manage_access", banner_label=banner_label)
+
+    # Build meta dict for _report_result / _save_benchmark_result
+    meta = _collect_run_metadata(driver)
+    _report_result(elapsed, meta=meta, banner_detected=banner_appeared,
+                   banner_label=banner_label)
+    _save_benchmark_result(elapsed, meta=meta)
     assert elapsed > 0
 ```
 
@@ -265,15 +303,23 @@ def test_manage_access_analysis_timing(driver_analysis):
 ## Shared Helpers (`tests/ios/test_analysis_timing.py`)
 
 `_report_result()` and `_save_benchmark_result()` are shared by both TC-TIMING-001 and
-TC-TIMING-002. Always pass `timing_mode=` explicitly:
+TC-TIMING-002. Always call them with the actual signatures below — do NOT add a
+`timing_mode=` parameter (it does not exist):
 
 ```python
-_report_result(elapsed, banner_detected=True, timing_mode="manage_access")
-_save_benchmark_result(elapsed, banner_detected=True, timing_mode="manage_access")
+# ✅ Correct call signatures (verified 2026-05-07)
+meta = _collect_run_metadata(driver)   # builds platform/device/build fields
+_report_result(elapsed, meta=meta, banner_detected=True, banner_label="Analyzing...")
+_save_benchmark_result(elapsed, meta=meta)
+
+# ❌ Wrong — timing_mode= parameter does not exist in these functions
+_report_result(elapsed, timing_mode="manage_access")        # TypeError
+_save_benchmark_result(elapsed, timing_mode="manage_access") # TypeError
 ```
 
-The `timing_mode` field is written into `results/analysis_benchmark.json` so results
-from the two scenarios can be filtered during analysis.
+If you need to distinguish TC-TIMING-001 vs TC-TIMING-002 entries in the JSON,
+add a `note=` field to `_report_result()` or extend `_collect_run_metadata()` to
+include a scenario identifier — do NOT add `timing_mode=` to the existing functions.
 
 ---
 

@@ -33,15 +33,40 @@ Before designing anything, read these files (in order):
 4. `tests/ios/conftest.py` and/or `tests/android/conftest.py` — available fixtures
 5. `workflow/skills/*.md` — check for matching business-flow templates
 
+### Existing Code Audit (mandatory before designing anything new)
+
+Run these commands to surface reusable code:
+
+```bash
+# Find all existing Page Object methods
+grep -n "def " pages/ios/*.py pages/android/*.py 2>/dev/null
+
+# Check if the target feature already has a Page Object
+ls pages/ios/ pages/android/ 2>/dev/null
+```
+
+Map each test requirement to one of:
+
+| Category | Criteria | Design action |
+|---|---|---|
+| **REUSE** | Method exists and covers the step exactly | Just call it — no new code |
+| **EXTEND** | Method exists but needs a new optional param | Add `param=default` — no breaking changes |
+| **SKILL** | A `workflow/skills/*.md` template covers it | Use the skill's code snippet directly |
+| **NEW** | Nothing exists | Design new locator + method |
+
+**Do not design NEW unless REUSE, EXTEND, and SKILL have all been ruled out.**
+State your reuse inventory explicitly in the design plan before writing any new locator.
+
 **Reuse Decision Matrix**:
 
 | Situation | Action |
 |-----------|--------|
-| Method exactly matches | Reuse it |
+| Method exactly matches | Reuse it — list method name, no locator needed |
 | Method needs new optional param | Extend with keyword arg (preserve existing callers) |
-| No matching method | Create new method |
+| Skill template covers it | Reference skill snippet — no redesign |
 | Logic only used in this test | Keep inline in test body |
 | Needs multi-level fallback | Document each fallback trigger in design |
+| No match anywhere | Create new method with MCP-verified locator |
 
 ---
 
@@ -172,11 +197,16 @@ workflow/tmp/tc_{case_id}_design.md
 ### iOS App-Specific Knowledge
 
 - **Paywall**: Two-layer (Superwall WebView). First: right-side ×; Second: left-side ×.
-  Close both with `OnboardingPage.close_paywall()` (already implemented, max 6 iterations).
+  Close both with **`PaywallPage.close_paywall()`** (already implemented, `max_rounds=2`).
+  Do NOT call `OnboardingPage.close_paywall()` — that method does not exist on `OnboardingPage`.
+  Use `OnboardingPage.advance_to_home()` which calls `PaywallPage.close_paywall()` internally.
 - **GDPR**: Only on fresh install. `OnboardingPage` already handles it.
 - **A/B email_collector**: `btn_skip_email = (ACCESSIBILITY_ID, "Skip For Now")` may appear.
 - **Permission alert timing**: iOS native alert for photos appears after "Get Started".
-  The accept moment = t=0 for analysis timing. `conftest.py` already handles this.
+  The accept moment = t=0 for analysis timing. This timestamp is captured inside
+  **`PaywallPage._drain_native_alerts()`** and stored as `driver.last_permission_grant_time`
+  (a `BasePage`-level attribute). It is NOT managed by conftest — do not add timing logic
+  to conftest. Read it from any `BasePage` subclass instance after `advance_to_home()`.
 - **Spinner**: Loading states use `XCUIElementTypeActivityIndicator`. Wait for detach before asserting.
 - **Home screen layout (iOS Dashboard style)**:
   - Tab bar (bottom): Cleaning | Email | Boost | Compress | **More**

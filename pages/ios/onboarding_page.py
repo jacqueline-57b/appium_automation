@@ -310,7 +310,9 @@ class OnboardingPage(BasePage):
                 continue
 
         # ── Step 3: Email check screen (after last slide) ──────────────────────
-        self._skip_email_check_if_present(timeout=2)
+        # Use a longer timeout because the email-collector screen can take several
+        # seconds to render after the final slide tap.
+        self._skip_email_check_if_present(timeout=8)
 
     # ── Full flow shortcuts ───────────────────────────────────────────────────
 
@@ -329,14 +331,38 @@ class OnboardingPage(BasePage):
 
         Encapsulates the fresh-install sequence:
           1. Onboarding slides (advance_through_onboarding)
-          2. Paywall dismiss (PaywallPage.close_paywall, single round, no GDPR drain)
+          2. Paywall dismiss (up to 2 rounds – first + discount paywall)
+          3. Terms & Conditions "Continue" consent dialog (appears after paywalls)
+          4. Email-collector safety net ("Skip for now")
 
         Intended for use with driver_clean where the sequence is fixed:
-        onboarding → exactly one paywall → home screen.
+        onboarding → paywalls → T&C consent → home screen.
         """
         from pages.ios.paywall_page import PaywallPage  # local import avoids circularity
         logger.info("Advancing through onboarding to home screen…")
         self.advance_through_onboarding(use_swipe=use_swipe)
         paywall = PaywallPage(self.driver)
-        paywall.close_paywall(max_rounds=1, drain_gdpr=False, drain_before=False)
+        paywall.close_paywall(max_rounds=2, drain_gdpr=False, drain_before=False)
+
+        # Safety net A: Terms & Conditions in-app modal ("Continue") that appears
+        # immediately after the paywalls close on some device states.  This is NOT
+        # a native iOS alert, so dismiss_any_system_alert() cannot catch it, and
+        # drain_gdpr uses ACCESSIBILITY_ID "Consent" which does not match this dialog.
+        by_tc, loc_tc = LOCATORS["btn_continue"]
+        for _round in range(3):
+            if not self.is_visible(by_tc, loc_tc, timeout=5):
+                break
+            logger.info(
+                "Terms & Conditions 'Continue' dialog detected (round %d) – tapping",
+                _round + 1,
+            )
+            self.tap(by_tc, loc_tc)
+            self.pause(ANIMATION_WAIT)
+
+        # Safety net B: the email-collector screen may appear (or still be visible)
+        # after close_paywall() returns.  It renders with a delay relative to the
+        # last slide tap, so the earlier check in advance_through_onboarding() can
+        # miss it.  A second check here with a generous timeout ensures we dismiss
+        # it before the caller attempts any Tab Bar assertions.
+        self._skip_email_check_if_present(timeout=5)
         logger.info("Onboarding complete – home screen reached")

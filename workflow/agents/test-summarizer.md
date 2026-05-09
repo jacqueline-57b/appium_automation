@@ -76,30 +76,31 @@ Determine where each extracted insight belongs:
 
 ### Format for copilot-instructions.md
 
-```markdown
-### {Pattern Name}
-<!-- Added: {date} from TC-{case_id} -->
-{1-2 sentence description of the pattern}
+Each entry must have this structure (copy exactly):
 
-```python
-# context or code example
-```
-```
+    ### {Pattern Name}
+    <!-- Added: {date} from TC-{case_id} -->
+    {1-2 sentence description of the pattern}
+
+    ```python
+    # context or code example
+    ```
 
 ### Format for coding-rules.md
 
-```markdown
-#### {Rule Name}  <!-- {date} -->
-**Why**: {why this matters — what goes wrong without it}
-**Rule**: {the rule in one sentence}
-```python
-# ✅ correct
-code_example_good()
+Each entry must have this structure (copy exactly):
 
-# ❌ incorrect  
-code_example_bad()
-```
-```
+    #### {Rule Name}  <!-- {date} -->
+    **Why**: {why this matters — what goes wrong without it}
+    **Rule**: {the rule in one sentence}
+
+    ```python
+    # ✅ correct
+    code_example_good()
+
+    # ❌ incorrect
+    code_example_bad()
+    ```
 
 ### Format for skill files
 

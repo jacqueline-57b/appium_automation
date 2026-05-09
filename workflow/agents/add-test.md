@@ -69,7 +69,7 @@ Tell the user:
 
 > "Starting Step 2/5: Architecture Design.
 > In Copilot Chat, type:
-> `#file:workflow/agents/test-architect.md #file:workflow/tmp/tc_{case_id}_requirement.md @workspace`"
+> `#file:workflow/agents/test-architect.md #file:workflow/tmp/tc_{case_id}_requirement.md #file:workflow/docs/coding-rules.md @workspace`"
 
 After architect completes, the output must be saved to:
 ```

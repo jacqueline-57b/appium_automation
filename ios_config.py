@@ -84,17 +84,17 @@ SIMULATOR_CAPABILITIES = {
 # Find it in: Xcode > Settings (Cmd+,) > Accounts > click your Apple ID >
 #             select the team > the Team ID column shows it.
 # Or visit: https://developer.apple.com/account  ->  Membership  ->  Team ID
-XCODE_ORG_ID = os.environ.get("XCODE_ORG_ID", "YOUR_XCODE_ORG_ID")
+XCODE_ORG_ID = os.environ.get("XCODE_ORG_ID", "9Y5SC9A9CN")
 
 # Real device UDID – override via DEVICE_UDID env var or update below.
-DEVICE_UDID = os.environ.get("DEVICE_UDID", "YOUR_DEVICE_UDID")
+DEVICE_UDID = os.environ.get("DEVICE_UDID", "00008020-001248E6267A002E")
 
 REAL_DEVICE_CAPABILITIES = {
     "platformName":      "iOS",
     "automationName":    "XCUITest",
     "deviceName":        "iPhone",                     # iPhone XR (USB connected)
     "udid":              DEVICE_UDID,
-    "platformVersion":   "17.4.1",
+    "platformVersion":   "18.7.8",
     # App is already installed on the device – use bundleId only.
     # Set fullReset=False so Appium does NOT try to reinstall the (unsigned) .app.
     "bundleId":          BUNDLE_ID,
@@ -109,7 +109,7 @@ REAL_DEVICE_CAPABILITIES = {
     "usePrebuiltWDA":    True,
     "derivedDataPath":   os.environ.get(
         "WDA_DERIVED_DATA_PATH",
-        os.path.expanduser("~/Library/Developer/Xcode/DerivedData/YOUR_WDA_DERIVED_DATA_PATH"),
+        os.path.expanduser("~/Library/Developer/Xcode/DerivedData/WebDriverAgent-aizkfhpbgsoylzcdnbawutjdtjrn"),
     ),
     "allowProvisioningDeviceRegistration": True,
     "showXcodeLog":      True,

@@ -10,6 +10,26 @@ Keywords: `paywall`, `subscription`, `free trial`, `付费墙`, `close paywall`,
 
 ---
 
+## Quick Use (pipeline-agent fast-path)
+
+If this skill is ACTIVE and the test needs to dismiss a paywall, insert directly:
+
+```python
+# ── iOS: close paywall (1 or 2 layers) ────────────────────────────────────────
+from pages.ios.paywall_page import PaywallPage
+
+PaywallPage(driver).close_paywall()   # max_rounds=2, drains alerts, handles GDPR
+```
+
+```python
+# ── Android: close paywall ────────────────────────────────────────────────────
+from pages.android.onboarding_page import OnboardingPage
+
+OnboardingPage(driver).close_paywall()
+```
+
+---
+
 ## Key Facts About the AI Cleaner Paywall
 
 1. **Two-layer paywall**: The app can show TWO sequential paywall screens.
@@ -30,23 +50,28 @@ Keywords: `paywall`, `subscription`, `free trial`, `付费墙`, `close paywall`,
 ### Existing Implementation (use this — do NOT rewrite)
 
 ```python
-from pages.ios.onboarding_page import OnboardingPage
+from pages.ios.paywall_page import PaywallPage
 
-page = OnboardingPage(driver)
+paywall = PaywallPage(driver)
 
 # Check if paywall is showing
-is_showing = page.is_paywall_visible()  # checks "Free Trial Enabled" or "Claim Offer"
+is_showing = paywall.is_paywall_visible()  # checks "Free Trial Enabled" or "Claim Offer"
 
-# Close all paywall layers (handles 1 or 2 layers automatically)
-page.close_paywall()  # internally loops up to 6×, drains alerts, handles GDPR
+# Close all paywall layers (handles 1 or 2 layers automatically, max_rounds=2)
+paywall.close_paywall()  # drains alerts, handles GDPR; do NOT call onboarding.close_paywall()
 ```
 
-### close_paywall() internals (for reference only — already in onboarding_page.py)
+> **IMPORTANT**: `close_paywall()` is on **`PaywallPage`**, not `OnboardingPage`.
+> Calling `OnboardingPage(driver).close_paywall()` raises `AttributeError`.
+> Use `OnboardingPage.advance_to_home()` to complete the entire onboarding+paywall
+> sequence in one call, or create a `PaywallPage` instance separately.
+
+### close_paywall() internals (for reference only — already in paywall_page.py)
 
 ```python
-def close_paywall(self) -> None:
+def close_paywall(self, max_rounds: int = 2) -> None:
     """Close 1 or 2 paywall layers. Drains native alerts between attempts."""
-    for attempt in range(6):
+    for attempt in range(max_rounds):
         # 1. Drain native permission alerts first
         self._drain_native_alerts()
 
@@ -119,13 +144,23 @@ def navigate_to_feature_through_paywall(self) -> None:
     self.tap(*self.LOCATORS["feature_card"])
 
     # Feature may show paywall for non-subscribed users
-    from pages.ios.onboarding_page import OnboardingPage
-    ob = OnboardingPage(self.driver)
-    if ob.is_paywall_visible():
-        ob.close_paywall()
+    from pages.ios.paywall_page import PaywallPage
+    paywall = PaywallPage(self.driver)
+    if paywall.is_paywall_visible():
+        paywall.close_paywall()  # max_rounds=2
 
     # Now the feature screen should be visible
     self.wait_for(*self.LOCATORS["feature_title"], timeout=10)
+```
+
+Also fix the Android section — `close_paywall()` lives on `OnboardingPage` for Android (not PaywallPage):
+
+```python
+# Android only — PaywallPage is iOS-specific
+from pages.android.onboarding_page import OnboardingPage
+
+page = OnboardingPage(driver)
+page.close_paywall()
 ```
 
 ---
@@ -138,7 +173,16 @@ if self.is_visible("ic CloseSmall"):
     self.tap("ic CloseSmall")  # misses second layer
 
 # ✅ Use the existing close_paywall() which handles multiple layers
-page.close_paywall()
+from pages.ios.paywall_page import PaywallPage
+PaywallPage(self.driver).close_paywall()
+
+# ❌ Calling close_paywall() on OnboardingPage (method does not exist there)
+from pages.ios.onboarding_page import OnboardingPage
+OnboardingPage(self.driver).close_paywall()   # AttributeError
+
+# ✅ Either use PaywallPage directly, or advance_to_home() which handles both
+from pages.ios.onboarding_page import OnboardingPage
+OnboardingPage(self.driver).advance_to_home()  # handles onboarding + paywall
 
 # ❌ Not waiting for close button to appear
 self.tap(AppiumBy.ACCESSIBILITY_ID, "ic CloseSmall")  # may fail — button not ready

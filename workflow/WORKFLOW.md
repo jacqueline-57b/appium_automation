@@ -1,6 +1,6 @@
 # AI Cleaner — AI Agent Pipeline Workflow
 
-> How to use the 5-agent + preflight test generation system with GitHub Copilot
+> How to use the 6-agent + preflight test generation system with GitHub Copilot
 
 ---
 
@@ -8,6 +8,7 @@
 
 | Step | Agent | Copilot Invocation |
 |------|-------|--------------------|
+| Auto | **pipeline-agent** | `#file:workflow/agents/pipeline-agent.md @workspace` (runs Steps 0–5 autonomously) |
 | 0 | Preflight | `bash workflow/scripts/preflight.sh` (terminal) |
 | 1 | analyst | `#file:workflow/agents/test-analyst.md @workspace` |
 | 2 | architect | `#file:workflow/agents/test-architect.md #file:workflow/tmp/tc_{case_id}_requirement.md #file:workflow/docs/coding-rules.md @workspace` |
@@ -311,7 +312,8 @@ python -m pytest tests/ -m benchmark -v
 ```
 workflow/
 ├── agents/
-│   ├── add-test.md           # Orchestration guide (read this first)
+│   ├── pipeline-agent.md     # Autonomous orchestrator (Steps 0–5 in one prompt)
+│   ├── add-test.md           # Manual orchestration guide (read this for step-by-step)
 │   ├── test-analyst.md       # Step 1: requirements analysis
 │   ├── test-architect.md     # Step 2: design + MCP locator verification
 │   ├── test-coder.md         # Step 3: Python code generation

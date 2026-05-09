@@ -47,6 +47,33 @@ from utils.photo_upload import upload_photos_to_ios_simulator
 
 logger = logging.getLogger(__name__)
 
+# ── Failure screenshot hook ───────────────────────────────────────────────────
+
+@pytest.hookimpl(tryfirst=True, hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Save a screenshot to workflow/tmp/failures/ whenever a test call fails."""
+    outcome = yield
+    report = outcome.get_result()
+
+    if report.when == "call" and report.failed:
+        # Try both fixtures (session-scoped and function-scoped)
+        drv = item.funcargs.get("driver_clean") or item.funcargs.get("driver")
+        if drv is None:
+            return
+
+        screenshot_dir = os.path.join(
+            os.path.dirname(__file__), "..", "..", "workflow", "tmp", "failures"
+        )
+        os.makedirs(screenshot_dir, exist_ok=True)
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        name = f"{item.name}_{ts}.png"
+        path = os.path.abspath(os.path.join(screenshot_dir, name))
+        try:
+            drv.save_screenshot(path)
+            logger.info("Failure screenshot saved: %s", path)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not save failure screenshot: %s", exc)
+
 # Keys to delete from UserDefaults to reset onboarding state.
 #
 # Verified via plist inspection after fresh TestFlight install (v5.6 build 1893):

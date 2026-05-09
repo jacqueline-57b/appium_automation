@@ -103,15 +103,17 @@ fi
 
 if [[ "$JSON_MODE" == "false" ]]; then echo ""; echo "=== Checking App Installation ==="; fi
 
-IOS_UDID=$(python3 -c "from config import REAL_DEVICE_CAPABILITIES; print(REAL_DEVICE_CAPABILITIES.get('udid',''))" 2>/dev/null || echo "")
+IOS_UDID=$(cd "$PROJECT_ROOT" && python3 -c "from ios_config import REAL_DEVICE_CAPABILITIES; print(REAL_DEVICE_CAPABILITIES.get('udid',''))" 2>/dev/null || echo "")
 if [[ -n "$IOS_UDID" ]]; then
-  if xcrun devicectl device info apps --device "$IOS_UDID" --bundle-id "ai.cleaner.app" &> /dev/null 2>&1; then
+  if [[ "$IOS_UDID" == "YOUR_DEVICE_UDID" || "$IOS_UDID" == "YOUR_SIMULATOR_UDID" ]]; then
+    warn "iOS device UDID is still a placeholder. Set DEVICE_UDID env var or update ios_config.py."
+  elif xcrun devicectl device info apps --device "$IOS_UDID" --bundle-id "ai.cleaner.app" &> /dev/null 2>&1; then
     ok "AI Cleaner (iOS) is installed on device $IOS_UDID"
   else
     warn "AI Cleaner (iOS) may not be installed on device $IOS_UDID"
   fi
 else
-  warn "Could not read iOS device UDID from config.py"
+  warn "Could not read iOS device UDID from ios_config.py"
 fi
 
 # ── Check 5: Python dependencies ──────────────────────────────────────────────
@@ -144,7 +146,7 @@ done
 if [[ "$JSON_MODE" == "false" ]]; then echo ""; echo "=== Checking Agent Files ==="; fi
 
 AGENTS_DIR="$PROJECT_ROOT/workflow/agents"
-REQUIRED_AGENTS=("add-test.md" "test-analyst.md" "test-architect.md" "test-coder.md" "test-runner.md" "test-summarizer.md")
+REQUIRED_AGENTS=("add-test.md" "pipeline-agent.md" "test-analyst.md" "test-architect.md" "test-coder.md" "test-runner.md" "test-summarizer.md")
 
 for agent in "${REQUIRED_AGENTS[@]}"; do
   if [[ -f "$AGENTS_DIR/$agent" ]]; then
@@ -189,7 +191,7 @@ fi
 
 if [[ "$JSON_MODE" == "false" ]]; then echo ""; echo "=== Checking WebDriverAgent Bundle ==="; fi
 
-WDA_DERIVED=$(python3 -c "from config import REAL_DEVICE_CAPABILITIES; print(REAL_DEVICE_CAPABILITIES.get('derivedDataPath',''))" 2>/dev/null || echo "")
+WDA_DERIVED=$(cd "$PROJECT_ROOT" && python3 -c "from ios_config import REAL_DEVICE_CAPABILITIES; print(REAL_DEVICE_CAPABILITIES.get('derivedDataPath',''))" 2>/dev/null || echo "")
 if [[ -n "$WDA_DERIVED" ]]; then
   WDA_BUNDLE="$WDA_DERIVED/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app"
   if [[ -d "$WDA_BUNDLE" ]]; then

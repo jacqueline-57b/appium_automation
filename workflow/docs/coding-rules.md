@@ -110,6 +110,17 @@ by, loc = COMPRESS_LOCATORS["lbl_done"]
 assert page.is_visible(by, loc, timeout=10)
 ```
 
+> **IMPORTANT**: `LOCATORS` is a **module-level variable**, not a class attribute.
+> Never use `page.LOCATORS["key"]` — always import the dict at the top of the file.
+> ```python
+> # ✅ Correct
+> from pages.ios.compress_page import LOCATORS, CompressPage
+> assert page.is_visible(*LOCATORS["lbl_done"], timeout=10)
+>
+> # ❌ Wrong — LOCATORS is not a class attribute; raises AttributeError
+> assert page.is_visible(*page.LOCATORS["lbl_done"], timeout=10)
+> ```
+
 Group locators by screen section with comments.
 
 ### 2.2 Method Structure
@@ -185,16 +196,18 @@ Every test function MUST have at least one `@pytest.mark`:
 @pytest.mark.ios
 def test_feature_name(driver):
     """TC-XXX: One-line description of what this test validates."""
+    from pages.ios.feature_page import LOCATORS, FeaturePage
+
     # ── Setup (if needed beyond fixture) ─────────────────────────────────
     page = FeaturePage(driver)
 
     # ── Unit 1: {description} ────────────────────────────────────────────
-    assert page.is_visible(*page.LOCATORS["title"], timeout=15), \
+    assert page.is_visible(*LOCATORS["title"], timeout=15), \
         "Feature page 'title' not loaded. Possible: paywall blocking, network error."
 
     # ── Unit 2: {description} ────────────────────────────────────────────
     page.action()
-    assert page.is_visible(*page.LOCATORS["result"], timeout=10), \
+    assert page.is_visible(*LOCATORS["result"], timeout=10), \
         "Expected 'result' not shown after action."
 ```
 
@@ -326,10 +339,14 @@ Use `PaywallPage.close_paywall()` — do not rewrite this logic.
 iOS 14+ shows a choice sheet, not a simple alert:
 
 ```python
-# ✅ Use specific button text, not just alert.accept()
+# ✅ Use specific button text (works on iOS 14+ choice sheets)
 (AppiumBy.ACCESSIBILITY_ID, "Allow Access to All Photos")
 
-# Use EC.alert_is_present() as fallback only for simple two-button alerts
+# ✅ Use mobile: alert with explicit buttonLabel
+driver.execute_script("mobile: alert", {"action": "accept", "buttonLabel": "Allow Access to All Photos"})
+
+# ❌ alert.accept() fails on iOS 14+ choice sheets — only works for simple 2-button alerts
+# EC.alert_is_present() + alert.accept()  ← do NOT use for photo permission
 ```
 
 ### Android "Continue" Button
@@ -341,11 +358,50 @@ The onboarding "Continue" CTA has different text across app versions:
 (AppiumBy.XPATH, '//*[@text="Continue" or @text="Start now" or @text="Get Started"]')
 ```
 
-### Android Home CTA
+### iOS Compress Action Button — Dynamic Label
+<!-- Added: 2026-05-08 from TC-COMPRESS-001 -->
+
+The bottom action button label is **dynamic**: "Compress 2 Photos", "Compress 3 Videos", etc.
+An exact-match locator (`@label='Compress'`) matches the navigation bar title and tab bar item instead.
+Use `contains()` to target only the count-bearing button:
 
 ```python
-# The home screen identifier:
-(AppiumBy.ANDROID_UIAUTOMATOR, 'new UiSelector().text("Smart Clean Now")')
+# ✅ Correct — matches "Compress N Photos" / "Compress N Videos" exclusively
+"btn_compress_action": (
+    AppiumBy.XPATH,
+    "//XCUIElementTypeButton["
+    "  (contains(@label,'Compress') and contains(@label,'Photo'))"
+    "  or (contains(@label,'Compress') and contains(@label,'Video'))"
+    "  or @label='Start' or @name='Start'"
+    "  or @label='Next'  or @name='Next'"
+    "]",
+),
+
+# ❌ Wrong — @label='Compress' also matches the nav-bar title and tab bar item
+"btn_compress_action": (AppiumBy.XPATH, "//*[@label='Compress'][self::XCUIElementTypeButton]"),
+```
+
+### iOS Collection Cell Tap — `mobile: tap` API Change
+<!-- Added: 2026-05-08 from TC-COMPRESS-001 -->
+
+Since appium-xcuitest-driver ≥ 7.x the `mobile: tap` script requires explicit `x` and `y`
+parameters. Passing only `elementId` raises `BadParametersError`.
+Always use `element.click()` as the primary strategy; fall back to centre-coordinate tap:
+
+```python
+# ✅ Correct — W3C click first, coordinate fallback second
+try:
+    cell.click()
+except (WebDriverException, StaleElementReferenceException):
+    loc = cell.location
+    sz  = cell.size
+    self.driver.execute_script("mobile: tap", {
+        "x": int(loc["x"] + sz["width"] / 2),
+        "y": int(loc["y"] + sz["height"] / 2),
+    })
+
+# ❌ Wrong — elementId-only raises BadParametersError on xcuitest-driver ≥ 7.x
+self.driver.execute_script("mobile: tap", {"elementId": cell.id})
 ```
 
 ### iOS "More Tools" Feature Cards (Events, Contacts, Secret Space, Email Check)
@@ -400,6 +456,52 @@ tapped, _ = _grant_full_photo_access_via_settings(driver, bundle_id=BUNDLE_ID)
 if _grant_full_photo_access_via_settings(driver):
     ...
 ```
+
+### iOS Video Section Grid — Checkbox State Detection
+<!-- Added: 2026-05-08 from TC-20260508-002 -->
+
+In the AI Cleaner Videos section grid and Preview carousel, the checkbox button's
+**accessibility name is ALWAYS `'ic unselected'` regardless of visual state** (app
+accessibility bug / design choice). Do NOT look for a separate `'ic selected'` element.
+
+Use `get_attribute("selected")` to detect the state:
+
+```python
+# ✅ Correct — use selected attribute (verified 2026-05-08)
+checkbox = cell.find_element(AppiumBy.ACCESSIBILITY_ID, "ic unselected")
+is_selected = checkbox.get_attribute("selected") == "true"
+# Before tap: selected='false', value=None,  traits='Button'
+# After tap:  selected='true',  value='1',   traits='Selected,Button'
+
+# ❌ Wrong — 'ic selected' element does not exist; find_element raises NoSuchElementException
+cell.find_element(AppiumBy.ACCESSIBILITY_ID, "ic selected")
+```
+
+### iOS Video Preview Screen — Signal Locator
+<!-- Added: 2026-05-08 from TC-20260508-002 -->
+
+The Preview carousel screen (opened via `ic preview video` icon) has a "Select All"
+button in the nav bar, but **`Select All` is also present on the section grid screen**
+— do NOT use it as a unique signal to detect the preview screen.
+
+Use the **"Start Swiping" button** instead — it only appears on the Preview screen:
+
+```python
+# ✅ Unique to Preview carousel screen
+"preview_screen_signal": (AppiumBy.ACCESSIBILITY_ID, "Start Swiping"),
+
+# ❌ Also present on section grid — not unique to preview
+"preview_screen_signal": (
+    AppiumBy.XPATH,
+    "//XCUIElementTypeNavigationBar//*[@name='Select All']",
+),
+```
+
+Key Preview screen layout (verified iPhone XR, iOS 18, 2026-05-08):
+- `CollectionView[1]` (XPath 1-indexed, at y≈122, h≈501): large card carousel
+- `CollectionView[2]` (XPath 1-indexed, at y≈633, h≈52): page-dot indicator strip
+- Each carousel card has: `ic preview video` (top-left), `ic play` (center),
+  `ic unselected` checkbox (bottom-right, `selected` attr = state indicator)
 
 ---
 

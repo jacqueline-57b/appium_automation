@@ -9,6 +9,36 @@ Keywords: `permission`, `photos`, `contacts`, `calendar`, `allow`, `权限`,
 
 ---
 
+## Quick Use (pipeline-agent fast-path)
+
+If this skill is ACTIVE and the test needs to handle a permission dialog, insert directly:
+
+```python
+# ── iOS: accept whatever permission alert appears (photos, contacts, calendar) ──
+from selenium.common.exceptions import TimeoutException
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+
+for btn_label in ("Allow Access to All Photos", "Allow While Using App", "Allow Full Access", "Allow", "OK"):
+    try:
+        driver.execute_script("mobile: alert", {"action": "accept", "buttonLabel": btn_label})
+        break
+    except Exception:
+        continue
+```
+
+```python
+# ── Android: permissions are pre-granted in conftest — no dialog expected ──────
+# If a dialog still appears (edge case), tap "Allow":
+try:
+    btn = driver.find_element(AppiumBy.ANDROID_UIAUTOMATOR, 'new UiSelector().text("Allow")')
+    btn.click()
+except Exception:
+    pass  # no dialog — expected
+```
+
+---
+
 ## iOS Permission Handling
 
 ### Permission Dialog Types
@@ -85,6 +115,11 @@ def tap_get_started_skip_photo_permission(self) -> bool:
 
 #### Calendar Permission (TC-001 verified — 2026-05-06)
 
+> **IMPORTANT — Use `driver_clean`, not `driver`**: Tests that assert on permission
+> dialogs MUST use the `driver_clean` fixture (function-scoped, reinstalls the app).
+> The session-scoped `driver` fixture may already have permissions granted from a
+> previous test, so the dialog will not appear.
+
 Calendar permission appears as a native iOS alert (not a button-style sheet).
 Use `mobile: alert` with ordered button labels; fall back to `alert.accept()`.
 If no alert appears within `timeout`, return `False` silently (permission already granted).
@@ -126,9 +161,6 @@ def allow_calendar_permission_if_present(self, timeout: int = 8) -> bool:
             time.sleep(0.5)
     return False
 ```
-
-> **Note**: Use `driver_clean` (not `driver`) for tests that assert on this permission flow.
-> `driver_clean` reinstalls the app to clear all previously granted permissions.
 
 #### Photo Library Permission
 

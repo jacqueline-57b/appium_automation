@@ -77,11 +77,12 @@ Classify the failure into ONE of these 9 categories:
 # Before (causes StaleElementReferenceException if list changes)
 element = self.driver.find_element(*self.LOCATORS["btn_continue"])
 
-# After: find all, take first visible
+# After: find all, take first visible, tap via mobile: tap (iOS convention)
 elements = self.driver.find_elements(*self.LOCATORS["btn_continue"])
 visible = [e for e in elements if e.is_displayed()]
 if visible:
-    visible[0].click()
+    # Use mobile: tap to match project tap() convention (not .click())
+    self.driver.execute_script("mobile: tap", {"elementId": visible[0].id})
 ```
 
 ### Fix 2: Timing Issue — Element Not Yet Interactive

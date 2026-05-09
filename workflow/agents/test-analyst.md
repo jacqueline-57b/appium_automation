@@ -16,6 +16,21 @@ never write locators, and never name Page Object methods.
 
 ---
 
+## Fast-Path Rule
+
+**If the input already contains numbered steps with explicit expected results** (e.g.,
+"1. Tap X → see Y", "Given … When … Then …", or a table with Step / Expected columns),
+skip Phase 2 (clarifying questions) entirely and go directly to Phase 3 (decompose).
+
+Conditions for fast-path:
+- Each step has a corresponding observable outcome
+- The target screen or feature is unambiguous
+- Platform is stated or clearly implied
+
+If fast-path applies, note: "Fast-path: steps are clear — skipping clarification."
+
+---
+
 ## Your Task
 
 ### Phase 1: Parse Input
@@ -126,9 +141,10 @@ workflow/tmp/tc_{case_id}_requirement.md
 The app shows this flow on fresh install:
 1. GDPR dialog (WebView) → tap "Consent"
 2. Welcome screen → "Get Started" → iOS photo permission alert
-3. 5 onboarding slides → tap "Continue" each
+3. Up to 4 onboarding slides → tap "Continue" each
+   (After conftest plist reset: `marketing_onboarding_slides_layout="0"` forces 1 slide)
 4. Optional email collection step → "Skip For Now"
-5. Paywall (two layers possible) → close both
+5. Paywall (two layers possible) → close both via `PaywallPage.close_paywall()`
 6. Home tab bar appears
 
 ### Android Onboarding Flow

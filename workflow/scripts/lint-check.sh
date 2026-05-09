@@ -60,8 +60,10 @@ for FILE in "${PY_FILES[@]}"; do
   BASENAME=$(basename "$FILE")
 
   # ── Rule 1: Hard sleep > 1 second (ERROR) ──────────────────────────────────
-  # Matches: time.sleep(2), time.sleep(10), self.pause(5), etc.
-  MATCHES=$(grep -n "time\.sleep([2-9]\|time\.sleep([1-9][0-9]\|self\.pause([2-9]\|self\.pause([1-9][0-9]" "$FILE" 2>/dev/null || true)
+  # Matches: time.sleep(N) or self.pause(N) where N is an integer >= 2,
+  # or a float >= 1.1 (e.g. 1.5, 2.0).
+  # Uses -E (extended regex) for portable cross-platform matching (macOS + Linux).
+  MATCHES=$(grep -nE "(time\.sleep|self\.pause)\(([2-9][0-9]*|[1-9][0-9]+|1\.[1-9][0-9]*)\)" "$FILE" 2>/dev/null || true)
   if [[ -n "$MATCHES" ]]; then
     echo "  [ERROR] $BASENAME — Hard sleep > 1s (use wait_for instead):"
     while IFS= read -r line; do
@@ -71,8 +73,9 @@ for FILE in "${PY_FILES[@]}"; do
   fi
 
   # ── Rule 2: is_visible() as action gate (ERROR) ────────────────────────────
-  # Matches: if self.is_visible(...): ... or if page.is_visible(...)
-  MATCHES=$(grep -n "if.*is_visible(" "$FILE" 2>/dev/null | grep -v "assert\|#" || true)
+  # Matches: if self.is_visible(...) — action gated on visibility (should assert instead).
+  # Excludes: assert lines, comments, and "if not is_visible(...)" assertion patterns.
+  MATCHES=$(grep -n "if.*is_visible(" "$FILE" 2>/dev/null | grep -v "assert\|#\|if not" || true)
   if [[ -n "$MATCHES" ]]; then
     echo "  [ERROR] $BASENAME — is_visible() used as action gate (remove the if-guard):"
     while IFS= read -r line; do
@@ -82,8 +85,19 @@ for FILE in "${PY_FILES[@]}"; do
   fi
 
   # ── Rule 3: Silent exception catch (ERROR) ─────────────────────────────────
-  # Matches: except: pass, except Exception: pass, except Exception:\n    pass
-  MATCHES=$(grep -n "except[^:]*:$" "$FILE" 2>/dev/null | grep -v "TimeoutException\|NoSuchElement\|NoAlertPresent\|StaleElement\|WebDriverException" || true)
+  # Flags: bare except, except Exception, or any mix that includes a broad type.
+  # Filters out lines where ALL caught exception types are from the safe list.
+  # Safe list: TimeoutException, NoSuchElementException, NoAlertPresentException,
+  #            StaleElementReferenceException, WebDriverException.
+  #
+  # Two-step filter:
+  #   Step A — remove lines where a single whitelisted exception is used alone.
+  #   Step B — remove lines where ONLY whitelisted exceptions appear in a tuple.
+  # Any line that also contains bare "Exception" or "BaseException" remains flagged.
+  MATCHES=$(grep -nE "except[^:]*:$" "$FILE" 2>/dev/null \
+    | grep -vE "except\s+(TimeoutException|NoSuchElementException|NoAlertPresentException|StaleElementReferenceException|WebDriverException)(\s+as\s+\w+)?\s*:" \
+    | grep -vE "except\s*\(\s*(TimeoutException|NoSuchElementException|NoAlertPresentException|StaleElementReferenceException|WebDriverException)(\s*,\s*(TimeoutException|NoSuchElementException|NoAlertPresentException|StaleElementReferenceException|WebDriverException))*\s*\)(\s+as\s+\w+)?\s*:" \
+    || true)
   if [[ -n "$MATCHES" ]]; then
     echo "  [ERROR] $BASENAME — Overly broad bare except (handle specific exceptions):"
     while IFS= read -r line; do

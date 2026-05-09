@@ -40,10 +40,10 @@ Before generating any code, read these files:
 ```python
 def method_name(self, param: type = default) -> None:
     """One-sentence description of what this method does."""
-    self.wait_for_clickable(*self.LOCATORS["key"])
-    self.tap(*self.LOCATORS["key"])
+    self.wait_for_clickable(*LOCATORS["key"])
+    self.tap(*LOCATORS["key"])
     # Wait for result to confirm action succeeded
-    self.wait_for(*self.LOCATORS["result_key"])
+    self.wait_for(*LOCATORS["result_key"])
 ```
 
 ### Method with Permission Handling
@@ -51,15 +51,20 @@ def method_name(self, param: type = default) -> None:
 ```python
 def tap_feature_requiring_permission(self) -> None:
     """Enter feature that may trigger a system permission dialog."""
-    self.wait_for_clickable(*self.LOCATORS["feature_card"])
-    self.tap(*self.LOCATORS["feature_card"])
-    # Handle optional permission alert (iOS)
-    try:
-        alert = WebDriverWait(self.driver, 3).until(EC.alert_is_present())
-        alert.accept()
-        logger.info("Permission alert accepted")
-    except TimeoutException:
-        logger.info("No permission alert appeared")
+    self.wait_for_clickable(*LOCATORS["feature_card"])
+    self.tap(*LOCATORS["feature_card"])
+    # Handle optional iOS permission alert using mobile: alert with explicit button text.
+    # iOS 14+ shows a choice sheet — alert.accept() does NOT work; use buttonLabel instead.
+    for btn_label in ("Allow Access to All Photos", "Allow While Using App", "Allow", "OK"):
+        try:
+            self.driver.execute_script(
+                "mobile: alert", {"action": "accept", "buttonLabel": btn_label}
+            )
+            logger.info("Permission alert accepted via '%s'", btn_label)
+            return
+        except WebDriverException:
+            continue
+    logger.info("No permission alert appeared (or already granted)")
 ```
 
 ### Method with Loading State
@@ -67,8 +72,8 @@ def tap_feature_requiring_permission(self) -> None:
 ```python
 def start_analysis(self) -> None:
     """Tap start and wait for loading spinner to clear."""
-    self.wait_for_clickable(*self.LOCATORS["btn_start"])
-    self.tap(*self.LOCATORS["btn_start"])
+    self.wait_for_clickable(*LOCATORS["btn_start"])
+    self.tap(*LOCATORS["btn_start"])
     # Wait for spinner to disappear (iOS: XCUIElementTypeActivityIndicator)
     try:
         WebDriverWait(self.driver, 15).until_not(
@@ -85,8 +90,8 @@ def start_analysis(self) -> None:
 ```python
 def skip_email_if_present(self) -> None:
     """Skip the optional email collection step (email_collector A/B variant)."""
-    if self.is_visible(*self.LOCATORS["btn_skip_email"], timeout=3):
-        self.tap(*self.LOCATORS["btn_skip_email"])
+    if self.is_visible(*LOCATORS["btn_skip_email"], timeout=3):
+        self.tap(*LOCATORS["btn_skip_email"])
         logger.info("Skipped email collection step (email_collector variant)")
 ```
 
@@ -102,7 +107,7 @@ Platform: {iOS | Android}
 import pytest
 from appium.webdriver.common.appiumby import AppiumBy
 
-from pages.{platform}.xxx_page import XxxPage
+from pages.{platform}.xxx_page import LOCATORS, XxxPage
 
 
 @pytest.mark.smoke          # or: benchmark, regression, ios, android
@@ -112,12 +117,14 @@ def test_{case_id_snake}(driver):
     page = XxxPage(driver)
 
     # ── Unit 1: {description} ────────────────────────────────────────
-    assert page.is_visible(*page.LOCATORS["title"], timeout=15), \
+    # IMPORTANT: LOCATORS is a module-level dict — import it at the top,
+    # never access it as page.LOCATORS (that raises AttributeError).
+    assert page.is_visible(*LOCATORS["title"], timeout=15), \
         "Page '{title}' not loaded within 15s"
 
     # ── Unit 2: {description} ────────────────────────────────────────
     page.action_method()
-    assert page.is_visible(*page.LOCATORS["result"], timeout=10), \
+    assert page.is_visible(*LOCATORS["result"], timeout=10), \
         "Expected result not visible after action"
 ```
 
