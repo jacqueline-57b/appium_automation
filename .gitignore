@@ -13,6 +13,7 @@ workflow/tmp/
 *.xml
 *.html
 *.json
+!.vscode/*.json
 report_*.html
 
 # Appium / WDA
@@ -27,6 +28,5 @@ oc/tmp/*
 .DS_Store
 
 # Editors
-.vscode/
 .idea/
 *.swp

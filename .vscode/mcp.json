@@ -1,0 +1,13 @@
+{
+  "servers": {
+    "appium": {
+      "type": "stdio",
+      "command": "/Users/57block/Work/ai_cleaner/appium_ios_auto/start-appium-mcp.sh",
+      "args": [],
+      "env": {
+        "APPIUM_HOST": "localhost",
+        "APPIUM_PORT": "4723"
+      }
+    }
+  }
+}

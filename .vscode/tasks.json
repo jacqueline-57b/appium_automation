@@ -1,0 +1,194 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "preflight",
+      "type": "shell",
+      "command": "bash workflow/scripts/preflight.sh",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "preflight (json)",
+      "type": "shell",
+      "command": "bash workflow/scripts/preflight.sh --json | python3 -m json.tool",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "run test: iOS smoke",
+      "type": "shell",
+      "command": "bash workflow/scripts/test-quick.sh tests/ios/test_smoke.py test_smoke_full_first_launch_flow ios",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "run test: iOS analysis timing",
+      "type": "shell",
+      "command": "bash workflow/scripts/test-quick.sh tests/ios/test_analysis_timing.py test_photo_analysis_timing ios",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "run test: custom (prompt for args)",
+      "type": "shell",
+      "command": "bash workflow/scripts/test-quick.sh ${input:testFile} ${input:testFilter} ${input:platform}",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "run test: Android smoke",
+      "type": "shell",
+      "command": "bash workflow/scripts/test-quick.sh tests/android/test_smoke.py test_smoke_full_first_launch_flow android",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "lint check (prompt for file)",
+      "type": "shell",
+      "command": "bash workflow/scripts/lint-check.sh ${input:lintFile}",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "cleanup artifacts (prompt for case ID)",
+      "type": "shell",
+      "command": "bash workflow/scripts/cleanup-artifacts.sh ${input:caseId}",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "cleanup artifacts (all)",
+      "type": "shell",
+      "command": "bash workflow/scripts/cleanup-artifacts.sh",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "allure: serve report",
+      "type": "shell",
+      "command": "allure serve results/allure-results",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "allure: generate report",
+      "type": "shell",
+      "command": "allure generate results/allure-results -o results/allure-report --clean",
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": false
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "run full iOS suite",
+      "type": "shell",
+      "command": "python3 -m pytest tests/ios/ -v --tb=short --alluredir=results/allure-results",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "run full Android suite",
+      "type": "shell",
+      "command": "python3 -m pytest tests/android/ -v --tb=short --alluredir=results/allure-results",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared",
+        "clear": true
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testFile",
+      "type": "promptString",
+      "description": "Test file path (e.g. tests/ios/test_compress.py)",
+      "default": "tests/ios/"
+    },
+    {
+      "id": "testFilter",
+      "type": "promptString",
+      "description": "Test function name filter (leave empty for all tests in file)",
+      "default": ""
+    },
+    {
+      "id": "platform",
+      "type": "pickString",
+      "description": "Platform",
+      "options": ["ios", "android"],
+      "default": "ios"
+    },
+    {
+      "id": "lintFile",
+      "type": "promptString",
+      "description": "File to lint check (e.g. tests/ios/test_compress.py)",
+      "default": "tests/ios/"
+    },
+    {
+      "id": "caseId",
+      "type": "promptString",
+      "description": "Case ID to clean up (e.g. TC-042) — leave empty to clean all",
+      "default": ""
+    }
+  ]
+}
